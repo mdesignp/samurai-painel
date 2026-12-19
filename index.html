@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Samurai IPTV — Painel</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, sans-serif; background:#12060a; color:#f5e9d5; }
+  header { padding:20px; text-align:center; border-bottom:2px solid #b8860b; }
+  header h1 { margin:0; color:#f5c97b; letter-spacing:2px; }
+  header p { margin:6px 0 0; color:#c9a86a; font-size:14px; }
+  main { max-width:720px; margin:0 auto; padding:16px; }
+  .card { background:#1e0a12; border:1px solid #7a1f2b; border-radius:14px; padding:16px; margin-bottom:16px; }
+  .card h2 { margin:0 0 12px; color:#f5c97b; font-size:18px; }
+  input[type=text], textarea { width:100%; padding:11px; border-radius:9px; border:1px solid #7a1f2b; background:#12060a; color:#f5e9d5; font-size:15px; }
+  .row { display:flex; gap:8px; margin-bottom:8px; }
+  .row input { flex:1; }
+  button { border:0; border-radius:9px; padding:11px 16px; font-size:15px; cursor:pointer; }
+  .add { background:#7a1f2b; color:#fff; width:100%; margin-top:4px; }
+  .del { background:transparent; color:#ff7b7b; border:1px solid #7a1f2b; padding:11px 13px; }
+  .save { background:#b8860b; color:#1e0a12; font-weight:bold; width:100%; padding:15px; font-size:17px; }
+  .hint { font-size:13px; color:#c9a86a; line-height:1.5; }
+  #status { text-align:center; padding:12px; font-weight:bold; min-height:20px; }
+  .ok { color:#7be495; } .err { color:#ff7b7b; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SAMURAI IPTV</h1>
+  <p>Painel do dono — só você mexe aqui</p>
+</header>
+<main>
+  <div id="status">Carregando…</div>
+  <div id="lists"></div>
+  <div class="card">
+    <h2>Categorias escondidas</h2>
+    <p class="hint">Uma por linha, do jeito que aparece no Samurai. Essas categorias somem da tela de todo mundo.</p>
+    <textarea id="hidden" rows="3" placeholder="Ex.: Adulto"></textarea>
+  </div>
+  <div class="card">
+    <h2>Recado pra família</h2>
+    <p class="hint">Aparece na tela quando abrem o Samurai. Deixa vazio pra não mostrar nada.</p>
+    <input type="text" id="message" placeholder="Ex.: Domingo tem jogo, canal novo na Lista 2">
+  </div>
+  <div class="card">
+    <h2>Sua chave do GitHub</h2>
+    <p class="hint">Cole aqui a chave que você criou no GitHub. Ela fica guardada só neste aparelho, nunca sai daqui.</p>
+    <input type="text" id="token" placeholder="github_pat_…">
+  </div>
+  <button class="save" onclick="save()">Salvar e publicar</button>
+  <p class="hint" style="text-align:center">Depois de salvar, na próxima vez que cada aparelho abrir o Samurai já pega a mudança.</p>
+</main>
+<script>
+const OWNER = "mdesignp", REPO = "samurai-painel", FILE = "config.json";
+let cfg = null;
+const $ = id => document.getElementById(id);
+function status(msg, cls) { const s = $("status"); s.textContent = msg; s.className = cls || ""; }
+async function load() {
+  try {
+    const r = await fetch("https://raw.githubusercontent.com/" + OWNER + "/" + REPO + "/main/" + FILE + "?t=" + Date.now());
+    cfg = await r.json();
+    render();
+    $("token").value = localStorage.getItem("samurai_token") || "";
+    status("Pronto. Mexe e toca em Salvar e publicar.", "ok");
+  } catch (e) { status("Não consegui carregar. Confere a internet e recarrega.", "err"); }
+}
+function render() {
+  const box = $("lists"); box.innerHTML = "";
+  cfg.lists.forEach((list, li) => {
+    const card = document.createElement("div"); card.className = "card";
+    const h = document.createElement("h2"); h.textContent = list.name; card.appendChild(h);
+    list.links.forEach((link, i) => {
+      const row = document.createElement("div"); row.className = "row";
+      const inp = document.createElement("input"); inp.type = "text"; inp.value = link;
+      inp.onchange = () => cfg.lists[li].links[i] = inp.value;
+      const del = document.createElement("button"); del.className = "del"; del.textContent = "Apagar";
+      del.onclick = () => delLink(li, i);
+      row.appendChild(inp); row.appendChild(del); card.appendChild(row);
+    });
+    const add = document.createElement("button"); add.className = "add";
+    add.textContent = "+ Adicionar outro link nesta lista";
+    add.onclick = () => { cfg.lists[li].links.push(""); render(); };
+    card.appendChild(add);
+    box.appendChild(card);
+  });
+  $("hidden").value = (cfg.hidden_categories || []).join("\n");
+  $("message").value = cfg.message || "";
+}
+function delLink(li, i) {
+  if (cfg.lists[li].links.length <= 1) { status("A lista precisa de pelo menos um link.", "err"); return; }
+  cfg.lists[li].links.splice(i, 1); render();
+}
+async function save() {
+  const token = $("token").value.trim();
+  if (!token) { status("Falta colar sua chave do GitHub aqui embaixo.", "err"); return; }
+  cfg.lists.forEach(l => l.links = l.links.map(x => x.trim()).filter(Boolean));
+  if (cfg.lists.some(l => !l.links.length)) { status("Tem lista sem link. Cola um link na linha vazia.", "err"); return; }
+  cfg.hidden_categories = $("hidden").value.split("\n").map(x => x.trim()).filter(Boolean);
+  cfg.message = $("message").value.trim();
+  status("Publicando…");
+  try {
+    const api = "https://api.github.com/repos/" + OWNER + "/" + REPO + "/contents/" + FILE;
+    const head = { "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json" };
+    const cur = await (await fetch(api, { headers: head })).json();
+    const body = { message: "Painel: atualizar listas", sha: cur.sha,
+      content: btoa(unescape(encodeURIComponent(JSON.stringify(cfg, null, 2)))) };
+    const r = await fetch(api, { method: "PUT", headers: head, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.status);
+    localStorage.setItem("samurai_token", token);
+    render();
+    status("Publicado! Na próxima abertura, todo mundo já pega.", "ok");
+  } catch (e) { status("Não publicou. Confere se a chave tá certa e tenta de novo.", "err"); }
+}
+load();
+</script>
+</body>
+</html>

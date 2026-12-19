@@ -1,0 +1,18 @@
+{
+  "lists": [
+    {
+      "name": "Lista 1",
+      "links": [
+        "https://raw.githubusercontent.com/brito219/iptv-brasil/main/brasil.m3u"
+      ]
+    },
+    {
+      "name": "Lista 2",
+      "links": [
+        "https://iptv-org.github.io/iptv/countries/br.m3u"
+      ]
+    }
+  ],
+  "hidden_categories": [],
+  "message": ""
+}
